@@ -1,28 +1,26 @@
 {
-  "name": "community-chiwa-book",
+  "name": "kagbeni-chiwa-book",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
-    "preview": "vite preview --host 0.0.0.0",
-    "sandbox": "ampx sandbox",
-    "build:gen3": "node scripts/build-gen3.mjs"
+    "preview": "vite preview"
   },
   "dependencies": {
-    "@aws-amplify/ui-react": "^6.11.2",
-    "aws-amplify": "^6.15.5",
+    "@aws-amplifygen3/backend-client-js": "1.0.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
-    "@aws-amplify/backend": "^1.16.1",
-    "@aws-amplify/backend-cli": "^1.4.7",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.7",
     "@vitejs/plugin-react": "^4.7.0",
     "typescript": "~5.8.3",
     "vite": "^6.3.5"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

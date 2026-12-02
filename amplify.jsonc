@@ -1,8 +1,22 @@
 {
   "name": "kagbeni-chiwa-book",
   "deploy": {
-    "install": "npm install --include=dev",
-    "build": "npm run build:gen3",
+    "install": "npm ci --include=dev",
+    "build": "npm run build",
     "output_directory": "dist"
+  },
+  "backend": {
+    "auth": {
+      "appName": "Kagbeni Chiwa Book",
+      "emailAndPassword": {
+        "enabled": true,
+        "requireEmailVerification": true
+      },
+      "platform": {
+        "hostedUi": {
+          "enabled": true
+        }
+      }
+    }
   }
 }

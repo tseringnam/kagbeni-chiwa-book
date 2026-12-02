@@ -1,16 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { generateClient } from 'aws-amplify/data';
-import { getUrl, remove, uploadData } from 'aws-amplify/storage';
-import type { Schema } from '../amplify/data/resource';
+import { encodePhoto, models, readPhoto } from './backend';
+import type { Activity, Assignment, EventPhoto, EventYear, LedgerEntry, Member } from './backend';
 
-const client = generateClient<Schema>();
 type Tab = 'overview' | 'photos' | 'finance' | 'members' | 'chiwas' | 'activities';
-type Member = Schema['Member']['type'];
-type LedgerEntry = Schema['LedgerEntry']['type'];
-type EventPhoto = Schema['EventPhoto']['type'];
-type Activity = Schema['EventActivity']['type'];
-type Assignment = Schema['ChiwaAssignment']['type'];
-type EventYear = Schema['EventYear']['type'];
 
 const nav: { id: Tab; title: string; symbol: string }[] = [
   { id: 'overview', title: 'Overview', symbol: '◫' },
@@ -35,22 +27,23 @@ export default function App({ signOut, userName }: { signOut?: () => void; userN
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const currentEvent = eventYears.find((item) => item.year === year);
+  const ageDate = currentEvent?.startDate ?? `${year}-12-31`;
 
   async function refresh() {
     const results = await Promise.all([
-      client.models.EventYear.list({ limit: 500 }),
-      client.models.Member.list({ limit: 1000 }),
-      client.models.LedgerEntry.list({ limit: 1000 }),
-      client.models.EventPhoto.list({ limit: 1000 }),
-      client.models.EventActivity.list({ limit: 1000 }),
-      client.models.ChiwaAssignment.list({ limit: 1000 }),
+      models.EventYear.list(),
+      models.Member.list(),
+      models.LedgerEntry.list(),
+      models.EventPhoto.list(),
+      models.EventActivity.list(),
+      models.ChiwaAssignment.list(),
     ]);
-    setEventYears(results[0].data);
-    setMembers(results[1].data);
-    setEntries(results[2].data);
-    setPhotos(results[3].data);
-    setActivities(results[4].data);
-    setAssignments(results[5].data);
+    setEventYears(results[0]);
+    setMembers(results[1]);
+    setEntries(results[2]);
+    setPhotos(results[3]);
+    setActivities(results[4]);
+    setAssignments(results[5]);
   }
 
   useEffect(() => { refresh().catch(() => setNotice('Could not load community records. Check your AWS connection and sign-in.')); }, []);
@@ -61,13 +54,13 @@ export default function App({ signOut, userName }: { signOut?: () => void; userN
   const expenses = yearEntries.filter((row) => row.kind === 'expense').reduce((sum, row) => sum + Number(row.amount || 0), 0);
   const income = yearEntries.filter((row) => row.kind === 'income').reduce((sum, row) => sum + Number(row.amount || 0), 0);
   const balance = income - expenses;
-  const adults = members.filter((member) => member.active !== false && isAdult(member.dateOfBirth, currentEvent?.startDate));
+  const adults = members.filter((member) => member.active !== false && isAdult(member.dateOfBirth, ageDate));
   const perAdult = adults.length ? Math.max(0, expenses - income) / adults.length : 0;
 
   useEffect(() => {
     let cancelled = false;
     Promise.all(yearPhotos.map(async (photo) => {
-      try { const result = await getUrl({ path: photo.fileKey }); return [photo.id, result.url.toString()] as const; }
+      try { return [photo.id, await readPhoto(photo.id)] as const; }
       catch { return [photo.id, ''] as const; }
     })).then((pairs) => { if (!cancelled) setPhotoUrls(Object.fromEntries(pairs)); });
     return () => { cancelled = true; };
@@ -76,7 +69,7 @@ export default function App({ signOut, userName }: { signOut?: () => void; userN
   async function run(action: () => Promise<unknown>, success = 'Saved') {
     setBusy(true); setNotice('');
     try { await action(); await refresh(); setNotice(success); }
-    catch (error) { console.error(error); setNotice('Could not save. Confirm you are in the CommunityAdmins Cognito group.'); }
+    catch (error) { console.error(error); setNotice(error instanceof Error ? error.message : 'Could not save. Editing requires an administrator account.'); }
     finally { setBusy(false); }
   }
 
@@ -85,8 +78,7 @@ export default function App({ signOut, userName }: { signOut?: () => void; userN
     await run(async () => {
       const startDate = String(data.get('startDate'));
       const endDate = String(data.get('endDate'));
-      const result = await client.models.EventYear.create({ year, title: String(data.get('title')), startDate, endDate, location: String(data.get('location') || '') });
-      if (result.errors?.length) throw new Error(result.errors[0].message);
+      await models.EventYear.create({ year, title: String(data.get('title')), startDate, endDate, location: String(data.get('location') || '') });
     }, 'Event details saved');
   }
 
@@ -111,16 +103,16 @@ export default function App({ signOut, userName }: { signOut?: () => void; userN
         {tab === 'overview' && <Overview year={year} event={currentEvent} entries={yearEntries} photos={yearPhotos} photoUrls={photoUrls} members={members} expenses={expenses} income={income} balance={balance} perAdult={perAdult} adultCount={adults.length} activities={yearActivities} onCreateEvent={createEvent} onNavigate={setTab} />}
         {tab === 'photos' && <Photos year={year} photos={yearPhotos} photoUrls={photoUrls} busy={busy} onAdd={(files, day, caption) => run(async () => {
           for (const file of Array.from(files)) {
-            const key = `events/${year}/${crypto.randomUUID()}-${safeName(file.name)}`;
-            await uploadData({ path: key, data: file, options: { contentType: file.type } }).result;
-            const saved = await client.models.EventPhoto.create({ eventYear: year, dayNumber: day ? Number(day) : undefined, caption, fileKey: key, takenAt: new Date(file.lastModified).toISOString() });
-            if (saved.errors?.length) throw new Error(saved.errors[0].message);
+            await models.EventPhoto.create({
+              eventYear: year, dayNumber: Number(day), caption,
+              image_data: await encodePhoto(file), takenAt: new Date(file.lastModified).toISOString(),
+            });
           }
-        }, 'Photos added to the album')} onDelete={(photo) => run(async () => { await remove({ path: photo.fileKey }); await client.models.EventPhoto.delete({ id: photo.id }); }, 'Photo removed')} />}
-        {tab === 'finance' && <Finance year={year} entries={yearEntries} members={members} adults={adults} expenses={expenses} income={income} balance={balance} perAdult={perAdult} eventDate={currentEvent?.startDate} busy={busy} onAdd={(payload) => run(async () => { const result = await client.models.LedgerEntry.create({ ...payload, eventYear: year }); if (result.errors?.length) throw new Error(result.errors[0].message); }, 'Transaction added')} onDelete={(id) => run(async () => { await client.models.LedgerEntry.delete({ id }); }, 'Transaction removed')} />}
-        {tab === 'members' && <Members members={members} eventDate={currentEvent?.startDate} busy={busy} onAdd={(payload) => run(async () => { const result = await client.models.Member.create(payload); if (result.errors?.length) throw new Error(result.errors[0].message); }, 'Member added')} onUpdate={(member, active) => run(async () => { await client.models.Member.update({ id: member.id, active }); }, 'Member status updated')} />}
-        {tab === 'chiwas' && <Chiwas year={year} assignments={yearAssignments} members={members} busy={busy} onAdd={(payload) => run(async () => { const result = await client.models.ChiwaAssignment.create({ ...payload, eventYear: year }); if (result.errors?.length) throw new Error(result.errors[0].message); }, 'Chiwa assignment saved')} onDelete={(id) => run(async () => { await client.models.ChiwaAssignment.delete({ id }); }, 'Assignment removed')} />}
-        {tab === 'activities' && <Activities year={year} activities={yearActivities} busy={busy} onAdd={(payload) => run(async () => { const result = await client.models.EventActivity.create({ ...payload, eventYear: year }); if (result.errors?.length) throw new Error(result.errors[0].message); }, 'Activity added')} onToggle={(item) => run(async () => { await client.models.EventActivity.update({ id: item.id, done: !item.done }); }, 'Activity updated')} onDelete={(id) => run(async () => { await client.models.EventActivity.delete({ id }); }, 'Activity removed')} />}
+        }, 'Photos added to the album')} onDelete={(photo) => run(async () => { await models.EventPhoto.delete({ id: photo.id }); }, 'Photo removed')} />}
+        {tab === 'finance' && <Finance year={year} entries={yearEntries} members={members} adults={adults} expenses={expenses} income={income} balance={balance} perAdult={perAdult} eventDate={ageDate} busy={busy} onAdd={(payload) => run(async () => { await models.LedgerEntry.create({ ...payload, eventYear: year }); }, 'Transaction added')} onDelete={(id) => run(async () => { await models.LedgerEntry.delete({ id }); }, 'Transaction removed')} />}
+        {tab === 'members' && <Members members={members} eventDate={ageDate} busy={busy} onAdd={(payload) => run(async () => { await models.Member.create(payload); }, 'Member added')} onUpdate={(member, active) => run(async () => { await models.Member.update({ id: member.id, active }); }, 'Member status updated')} />}
+        {tab === 'chiwas' && <Chiwas year={year} assignments={yearAssignments} members={members} busy={busy} onAdd={(payload) => run(async () => { await models.ChiwaAssignment.create({ ...payload, eventYear: year }); }, 'Chiwa assignment saved')} onDelete={(id) => run(async () => { await models.ChiwaAssignment.delete({ id }); }, 'Assignment removed')} />}
+        {tab === 'activities' && <Activities year={year} activities={yearActivities} busy={busy} onAdd={(payload) => run(async () => { await models.EventActivity.create({ ...payload, eventYear: year }); }, 'Activity added')} onToggle={(item) => run(async () => { await models.EventActivity.update({ id: item.id, done: !item.done }); }, 'Activity updated')} onDelete={(id) => run(async () => { await models.EventActivity.delete({ id }); }, 'Activity removed')} />}
         <footer className="footer">Made for community, with care <span>•</span> Kagbeni Chiwa Book</footer>
       </section>
     </main>
@@ -136,7 +128,6 @@ function isAdult(dob?: string | null, eventDate?: string | null) {
   if (beforeBirthday) age--;
   return age >= 18;
 }
-function safeName(name: string) { return name.replace(/[^a-zA-Z0-9._-]/g, '-').slice(-100); }
 function tabDescription(tab: Tab, year: number) {
   const descriptions: Record<Tab, string> = { overview: '', photos: `Photos and moments from the ${year} gathering, grouped by event day.`, finance: `Keep a clear record of money received and spent for ${year}.`, members: 'The people who make our community and gathering possible.', chiwas: `Who is taking responsibility for organizing the ${year} event.`, activities: `Plan the schedule and keep track of activities for ${year}.` };
   return descriptions[tab];
