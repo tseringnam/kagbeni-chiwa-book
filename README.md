@@ -31,3 +31,14 @@ Use AWS Amplify Hosting to connect this project to a Git repository. The include
 `(total expenses - total income) / active members aged 18 or older on the event start date`. A positive net amount is divided evenly among eligible adults. If the net is zero or negative, the calculated payment is `$0`. When no event is configured, the app uses December 31 of the selected year for the age check. A member without a date of birth is shown as not included until a birth date is entered.
 
 The app calculates an estimated equal share. It does not record individual payments or enforce collection.
+
+## Host the React app on AWS Amplify Gen 3
+
+This setup hosts the frontend on Gen 3 and uses this project's Gen 2 backend for Cognito, AppSync, DynamoDB, and S3. The Gen 3 app's integrated database and authentication option should stay unchecked.
+
+1. Deploy the backend first to an Amplify Gen 2 app and branch. For an initial setup, connect this repository and branch in Amplify Hosting and deploy with the included `amplify.yml`. Save the Gen 2 app ID and branch once deployment succeeds.
+2. Create an AWS Amplify Gen 3 app connected to the same GitHub repository. Use repository root as the app directory if `amplify.jsonc` is at the top level in GitHub. In the Gen 3 environment settings, set `AMPLIFY_APP_ID` to the **Gen 2** app ID and `AMPLIFY_BRANCH` to the **Gen 2** backend branch (for example, `main`). Give the Gen 3 environment IAM role read access to that Gen 2 backend deployment so `ampx generate outputs` can fetch its configuration. Set these values before the first build if the console allows it, or save them and redeploy.
+3. Use the build settings in `amplify.jsonc`. They install dependencies and run `npm run build:gen3`, which generates `amplify_outputs.json` and builds the Vite app into `dist`. Use the Gen 3 deployment URL to verify login, record access, and photo uploads.
+4. For changes to the backend, wait for its deployment to succeed before deploying the Gen 3 frontend. If you automate both deployments, run them in order in the same CI workflow and disable independent deployment triggers for those deployments. Use a separate Gen 2 backend branch when testing a Gen 3 preview environment.
+
+[AWS guide to hosting on Gen 3 with a Gen 2 backend](https://docs.aws.amazon.com/amplify/latest/userguide/build-with-amplifygen3-amplify-gen2-backend.html)
