@@ -85,7 +85,7 @@ export default function App({ signOut, userName }: { signOut?: () => void; userN
   const changeYear = (value: number) => setYear(value);
   return <div className="shell">
     <aside className="sidebar">
-      <div className="brand"><div className="brand-mark">कागबेनी</div><div><strong>Kagbeni Yartung<br />Chiwa Book</strong><span>GATHER • REMEMBER • SHARE</span></div></div>
+      <div className="brand"><div className="brand-mark">क</div><div><strong>Kagbeni Yartung<br />Chiwa Book</strong><span>GATHER • REMEMBER • SHARE</span></div></div>
       <div className="side-label">YOUR COMMUNITY</div>
       <div className="community"><span className="community-dot">K</span><span><b>Kagbeni Chiwa</b><small>Community archive</small></span><span className="chevron">⌄</span></div>
       <div className="side-label section-label">EVENT YEAR</div>
