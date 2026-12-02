@@ -7,7 +7,8 @@
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "sandbox": "ampx sandbox"
+    "sandbox": "ampx sandbox",
+    "build:gen3": "node scripts/build-gen3.mjs"
   },
   "dependencies": {
     "@aws-amplify/ui-react": "^6.11.2",

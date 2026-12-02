@@ -1,0 +1,8 @@
+{
+  "name": "kagbeni-chiwa-book",
+  "deploy": {
+    "install": "npm install --include=dev",
+    "build": "npm run build:gen3",
+    "output_directory": "dist"
+  }
+}
