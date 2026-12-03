@@ -10,14 +10,47 @@ type Access =
 
 const returnUrl = new URL('/', window.location.origin).href;
 
+// async function getAccess(): Promise<Access> {
+//   const { data: { session } } = await backend.auth.getSession();
+//   if (!session) return { status: 'signed-out' };
+
+//   const { data, error } = await backend.from('community_access').select('role').maybeSingle();
+//   if (error) throw error;
+//   if (!data) return { status: 'unapproved' };
+//   return { status: 'approved', userName: session.user.email ?? 'Community member' };
+// }
+
+
+
 async function getAccess(): Promise<Access> {
   const { data: { session } } = await backend.auth.getSession();
+
   if (!session) return { status: 'signed-out' };
 
-  const { data, error } = await backend.from('community_access').select('role').maybeSingle();
+  // Skip manual approval in preview environment
+  const skipApproval =
+    import.meta.env.VITE_SKIP_APPROVAL === 'true';
+
+  if (skipApproval) {
+    return {
+      status: 'approved',
+      userName: session.user.email ?? 'Community member'
+    };
+  }
+
+  // Require approval in production
+  const { data, error } = await backend
+    .from('community_access')
+    .select('role')
+    .maybeSingle();
+
   if (error) throw error;
   if (!data) return { status: 'unapproved' };
-  return { status: 'approved', userName: session.user.email ?? 'Community member' };
+
+  return {
+    status: 'approved',
+    userName: session.user.email ?? 'Community member'
+  };
 }
 
 function CommunityBook() {
