@@ -1,0 +1,1 @@
+assign_chiwa_role 'person@example.com' member
